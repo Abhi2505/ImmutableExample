@@ -1,65 +1,126 @@
 package com.ImmutableExample;
 
-import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.Collectors;
-// Steps
-//if u r having only primitive data type then shallow cloning is prefered if u have nested objects along then
-//u have to perform deep cloning
-//Declare class as final.
-//Make all properties as private final.
-//Do not declare setters. Only getters.
-//Declare all args constructor.
-//If there are custom nested objects in the class as properties,implement clone.
-//If there are other types of nested objects as properties, perform a deep copy.
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
-//until we do not have a nested object then all primitive are cloned but once nested is there and clone is used then
-//same referenced one is copied  and modifying one would change other also
-//so to prevent this u have to override the clone methodn
+/**
+ * IMMUTABLE CLASS - interview example.
+ *
+ * An Employee object cannot be changed after construction:
+ *  - the class is final, so a subclass cannot add mutability;
+ *  - all fields are private and final;
+ *  - there are no setters;
+ *  - constructor arguments are defensively copied;
+ *  - mutable objects are never exposed directly by getters.
+ *
+ * Important distinction:
+ * String, Integer, etc. are immutable value objects. Address, List and Map
+ * are mutable in this example, so they need defensive-copy protection.
+ */
 public final class Employee {
-    //if we put the student feature in this class
+
     private final String empName;
     private final int age;
 
-
-
+    // Address is mutable (it has setters), so do not store the caller's instance.
     private final Address address;
+
+    // List and Map are mutable containers. Their contents here are Strings,
+    // which are immutable, but the containers themselves still need protection.
     private final List<String> phoneNumbers;
     private final Map<String, String> metadata;
 
+    public Employee(String empName,
+                    int age,
+                    Address address,
+                    List<String> phoneNumbers,
+                    Map<String, String> metadata) {
+
+        // Validate constructor input so an invalid object is never created.
+        this.empName = Objects.requireNonNull(empName, "empName cannot be null");
+        if (age < 0) {
+            throw new IllegalArgumentException("age cannot be negative");
+        }
+        this.age = age;
+
+        Objects.requireNonNull(address, "address cannot be null");
+        Objects.requireNonNull(phoneNumbers, "phoneNumbers cannot be null");
+        Objects.requireNonNull(metadata, "metadata cannot be null");
+
+        /*
+         * DEFENSIVE COPY ON INPUT:
+         *
+         * Do not do: this.address = address;
+         * If we did, the caller could later call address.setCity(...) and
+         * change the state observed by this Employee.
+         *
+         * Create a separate Address object instead. We do not need clone()
+         * here: copying the fields into a new object is simpler and explicit.
+         */
+        this.address = new Address(address.getStreet(), address.getCity());
+
+        /*
+         * Copy the containers so later changes to the caller's original
+         * List/Map do not affect this Employee.
+         *
+         * Wrap the copies as unmodifiable so even internal code cannot
+         * accidentally mutate them through these references.
+         *
+         * This is a sufficient deep copy for this example because every
+         * element/key/value is a String (String is immutable). If the list
+         * contained mutable objects, each element would also need copying.
+         */
+        this.phoneNumbers = Collections.unmodifiableList(
+                new ArrayList<>(phoneNumbers)
+        );
+        this.metadata = Collections.unmodifiableMap(
+                new HashMap<>(metadata)
+        );
+    }
+
+    // Safe: String is immutable.
     public String getEmpName() {
         return empName;
     }
 
+    // Safe: int is a primitive value.
     public int getAge() {
         return age;
     }
 
-//    public Address getAddress() {
-//        return address;
-//    }
-    //clone the address object
-public Address getAddress() throws CloneNotSupportedException {
-     return (Address) address.clone();
-}
-
-//    @Override
-//    protected Object clone() throws CloneNotSupportedException {
-//      Address ad=new Address("Kolar","Bhopal");
-//      List<String>phoneNumbers=new ArrayList<>(getPhoneNumbers());
-//      HashMap<String,String>metadata=new HashMap<>(getMetadata());
-//      Employee emp=new Employee(empName,age,ad,phoneNumbers,metadata);
-//      return emp;
-//    }
-
-    public List<String> getPhoneNumbers() {
-//        return phoneNumbers;
-        // deep copy the list of phone numbers ye islie krna pdega in getter so that immutability bni rhi otherwise
-        //koi is phonenumber list ko get krke modify kr dega but since new arraylist return kra toh purana wont change
-        return new ArrayList<>(phoneNumbers);
-
+    /*
+     * DEFENSIVE COPY ON OUTPUT:
+     *
+     * Never return the internal Address reference. Address has setters.
+     * Returning a fresh object means a caller can mutate that copy without
+     * changing the Address held by this Employee.
+     */
+    public Address getAddress() {
+        return new Address(address.getStreet(), address.getCity());
     }
 
+    /*
+     * Return the immutable internal list safely. It is unmodifiable, and its
+     * elements are immutable Strings. A caller attempting add/remove gets
+     * UnsupportedOperationException.
+     */
+    public List<String> getPhoneNumbers() {
+        return phoneNumbers;
+    }
+
+    public Map<String, String> getMetadata() {
+        return metadata;
+    }
+
+    /*
+     * This class deliberately does not expose setters or clone().
+     * Immutability is achieved through construction + defensive copies,
+     * not by implementing Cloneable.
+     */
     @Override
     public String toString() {
         return "Employee{" +
@@ -71,69 +132,134 @@ public Address getAddress() throws CloneNotSupportedException {
                 '}';
     }
 
-    public Map<String, String> getMetadata() {
-//       return metadata;
-        // deep copy the map of metadata
-        return new HashMap<>(metadata);
-    }
+    public static void main(String[] args) {
+        // The caller owns these mutable objects.
+        Address inputAddress = new Address("Street 1", "City X");
+        List<String> inputPhones = new ArrayList<>();
+        inputPhones.add("123456");
+        inputPhones.add("456789");
 
-    public Employee(String empName, int age, Address address, List<String> phoneNumbers, Map<String, String> metadata) {
-        this.empName = empName;
-        this.age = age;
-        this.address = new Address( address.getStreet(),address.getCity());
-        this.phoneNumbers = new ArrayList<>(phoneNumbers);
-        this.metadata =new HashMap<>(metadata) ;
-    }
+        Map<String, String> inputMetadata = new HashMap<>();
+        inputMetadata.put("hobby", "Watching Movies");
 
-    //make class as final so that it canot be overided and make all prop as private
-    //so that they are not visible outside the class
-    //when make all prop as final they must be assigned values within the constructor
-    public static void main(String[] args) throws CloneNotSupportedException {
-        ConcurrentHashMap<String,Integer>h=new ConcurrentHashMap<>();
-        h.put(null,2);
-        h.put("sa",null);
-        HashMap<String,String>h2=new HashMap<>();
-        Map<String,String>map=Collections.synchronizedMap(h2);
-        map.put(null,"sd");
-        map.put("ss",null);
-//        String s1="ahs";
-//        System.out.println(s1.hashCode()+" "+s1);
-//          Strings are immutable if u modiy it creates a new object
-//        s1=s1+"as";
-//        System.out.println(s1.hashCode()+ " "+s1);
+        Employee employee = new Employee(
+                "John", 23, inputAddress, inputPhones, inputMetadata
+        );
 
+        System.out.println("Initial employee: " + employee);
 
-        Address address = new Address("street 1", "city X");
-       List<String> phoneNumbers = new ArrayList<>();
-        System.out.println(address+" ---------1");
+        // INTERVIEW TEST 1: mutate constructor inputs after construction.
+        inputAddress.setCity("Changed City");
+        inputPhones.add("999999");
+        inputMetadata.put("skill", "Java");
 
-        phoneNumbers.add("123456");
-        phoneNumbers.add("456789");
-        Map<String, String> metadata = new HashMap<>();
-        metadata.put("hobby", "Watching Movies");
-        Employee e = new Employee("John", 23, address, phoneNumbers, metadata);
-        phoneNumbers.add("2313213");
-      // Employee e2=(Employee) e.clone();
-       //System.out.println(e2);
-        System.out.println(e+" before modification ");
-        address.setStreet("sdade");
-        System.out.println(address+" ---------------2");
-        e.getPhoneNumbers().add("Ss21");
-        e.getPhoneNumbers().add("98282922");
-        e.getMetadata().put("skill", "Java");
-        e.getMetadata().put("designation", "HR");
-        //for an object to get clone it should implement cloneable interface to prevent clonenotsupported exc
-        //if we create via above way then we will get shallow cloning if we want deep cloning then we need to override
-        //the emp object;
-        System.out.println(e.getAddress().hashCode()+" ---------2");
+        // Employee must remain unchanged because constructor made copies.
+        System.out.println("After changing constructor inputs: " + employee);
 
-//        e.getAddress().setCity("c3");
-//        e.getAddress().setStreet("s3");
-//       //here we can see that list and map got updated hence immutablity(1) broken
-        //so here we have to modify the geeters to get the old data we have to take
-        //copy of existing data assigned using constructor and return as a new object
-        System.out.println(e+"After modification");
+        // INTERVIEW TEST 2: mutate an object returned by a getter.
+        Address addressCopy = employee.getAddress();
+        addressCopy.setStreet("Hacked Street");
 
+        // Employee must remain unchanged because getter returned a copy.
+        System.out.println("After changing getter Address: " + employee);
+
+        // INTERVIEW TEST 3: try to mutate returned collections.
+        try {
+            employee.getPhoneNumbers().add("111111");
+        } catch (UnsupportedOperationException expected) {
+            System.out.println("Phone list is unmodifiable");
+        }
+
+        try {
+            employee.getMetadata().put("role", "Admin");
+        } catch (UnsupportedOperationException expected) {
+            System.out.println("Metadata map is unmodifiable");
+        }
+
+        System.out.println("Final employee: " + employee);
     }
 }
 
+/*
+ * COMPLEX INTERVIEW QUESTIONS
+ *
+ * Q1. Is making a class final enough to make it immutable?
+ * A. No. A final class only prevents subclassing. Mutable fields can still
+ *    be changed through setters, leaked references, or mutable constructor
+ *    arguments. You need all the protections used above.
+ *
+ * Q2. Why copy in BOTH constructor and getter?
+ * A. Constructor copying protects against the caller changing the original
+ *    object after construction (defensive copy on input). Getter copying
+ *    protects against the caller changing the object's internal state
+ *    through a returned reference (defensive copy on output).
+ *
+ * Q3. Is this a shallow copy or deep copy?
+ * A. Copying the List/Map containers is shallow at the element level.
+ *    It is sufficient here because String elements are immutable. Address
+ *    is copied into a new Address object. If a collection contained mutable
+ *    Employee/Address objects, each element would need its own defensive
+ *    copy too. "Deep copy" must account for the whole reachable object graph.
+ *
+ * Q4. Why not just use Collections.unmodifiableList(originalList)?
+ * A. That creates an unmodifiable VIEW, not a separate copy. The caller
+ *    could still mutate originalList and the view would reflect the change.
+ *    Copy first, then wrap the copy: unmodifiableList(new ArrayList<>(input)).
+ *
+ * Q5. Why not return new ArrayList<>(phoneNumbers) from the getter?
+ * A. That is also safe: it returns a separate mutable copy, so mutations do
+ *    not affect Employee. This example returns an unmodifiable internal
+ *    copy instead, preventing callers from accidentally modifying their
+ *    view. Both approaches preserve Employee's immutability.
+ *
+ * Q6. Does final mean the object is immutable?
+ * A. No. final on a reference prevents reassignment of the reference; it
+ *    does not prevent mutation of the object it points to. A final List can
+ *    still be changed with add() unless it is protected.
+ *
+ * Q7. Is an immutable object automatically thread-safe?
+ * A. Properly constructed immutable objects are naturally safe to share
+ *    between threads because their observable state cannot change. The
+ *    final fields also receive Java Memory Model initialization guarantees,
+ *    provided 'this' does not escape during construction.
+ *
+ * Q8. What if Address itself were immutable?
+ * A. Then Employee could safely store and return the same Address reference.
+ *    For example, make Address final, its fields private final, remove
+ *    setters, and ensure its own fields are immutable/defensively copied.
+ *
+ * Q9. Why avoid Cloneable here?
+ * A. Cloneable's Object.clone() is shallow by default and its API is awkward.
+ *    Explicit copy constructors or factory methods make the copy behavior
+ *    clear. Immutability does not require Cloneable.
+ *
+ * Q10. Can a class with a mutable field still be immutable?
+ * A. Yes, if that mutable field is never exposed and is never mutated after
+ *    construction. The class must preserve an unchanging observable state.
+ *
+ * Q11. What is the difference between an unmodifiable collection and an
+ *     immutable collection?
+ * A. An unmodifiable collection rejects mutation through that reference.
+ *    It may still reflect changes made through another reference if it is
+ *    only a view. A defensive copy wrapped as unmodifiable avoids that
+ *    external aliasing problem. Its elements must also be immutable or
+ *    defensively copied for deep immutability.
+ *
+ * Q12. How would you make this class support a mutable nested object such
+ *     as List<Address>?
+ * A. Copy the list AND copy every Address on input. On output, either return
+ *    an unmodifiable list of fresh Address copies or expose immutable
+ *    Address values. Copying only the list is not enough because callers
+ *    could still mutate an Address element.
+ *
+ * Q13. Why are immutable objects useful?
+ * A. They are easier to reason about, safe to share, reduce accidental
+ *    state changes, work well as map keys when equals/hashCode are stable,
+ *    and simplify concurrent code. They may require extra allocations for
+ *    defensive copies, which is a trade-off.
+ *
+ * Q14. What is the key rule to remember?
+ * A. Never let a mutable reference cross the class boundary unless you
+ *    defensively copy it. Protect both directions: constructor input and
+ *    getter output.
+ */
