@@ -28,6 +28,9 @@ public final class Employee {
     // Address is mutable (it has setters), so do not store the caller's instance.
     private final Address address;
 
+    // A mutable nested collection: both the List and each Address need copying.
+    private final List<Address> previousAddresses;
+
     // List and Map are mutable containers. Their contents here are Strings,
     // which are immutable, but the containers themselves still need protection.
     private final List<String> phoneNumbers;
@@ -36,6 +39,7 @@ public final class Employee {
     public Employee(String empName,
                     int age,
                     Address address,
+                    List<Address> previousAddresses,
                     List<String> phoneNumbers,
                     Map<String, String> metadata) {
 
@@ -47,6 +51,7 @@ public final class Employee {
         this.age = age;
 
         Objects.requireNonNull(address, "address cannot be null");
+        Objects.requireNonNull(previousAddresses, "previousAddresses cannot be null");
         Objects.requireNonNull(phoneNumbers, "phoneNumbers cannot be null");
         Objects.requireNonNull(metadata, "metadata cannot be null");
 
@@ -61,6 +66,18 @@ public final class Employee {
          * here: copying the fields into a new object is simpler and explicit.
          */
         this.address = new Address(address.getStreet(), address.getCity());
+
+        /*
+         * DEEP DEFENSIVE COPY ON INPUT (List<Address>):
+         * Copying only the list is not enough because Address is mutable.
+         * We must create a new Address for every element as well.
+         */
+        List<Address> addressCopies = new ArrayList<>();
+        for (Address item : previousAddresses) {
+            Objects.requireNonNull(item, "previousAddresses cannot contain null");
+            addressCopies.add(new Address(item.getStreet(), item.getCity()));
+        }
+        this.previousAddresses = List.copyOf(addressCopies);
 
         /*
          * Copy the containers so later changes to the caller's original
@@ -110,6 +127,20 @@ public final class Employee {
         return phoneNumbers;
     }
 
+    /*
+     * DEEP DEFENSIVE COPY ON OUTPUT:
+     * Return a new list containing fresh Address objects. The unmodifiable
+     * wrapper blocks add/remove, while fresh elements block setCity/setStreet
+     * from changing Employee's internal Address objects.
+     */
+    public List<Address> getPreviousAddresses() {
+        List<Address> copies = new ArrayList<>();
+        for (Address item : previousAddresses) {
+            copies.add(new Address(item.getStreet(), item.getCity()));
+        }
+        return List.copyOf(copies);
+    }
+
     public Map<String, String> getMetadata() {
         return metadata;
     }
@@ -125,6 +156,7 @@ public final class Employee {
                 "empName='" + empName + '\'' +
                 ", age=" + age +
                 ", address=" + address +
+                ", previousAddresses=" + previousAddresses +
                 ", phoneNumbers=" + phoneNumbers +
                 ", metadata=" + metadata +
                 '}';
@@ -133,6 +165,12 @@ public final class Employee {
     public static void main(String[] args) {
         // The caller owns these mutable objects.
         Address inputAddress = new Address("Street 1", "City X");
+        List<Address> inputPreviousAddresses = new ArrayList<>();
+        Address previous1 = new Address("Old Street 1", "Pune");
+        Address previous2 = new Address("Old Street 2", "Delhi");
+        inputPreviousAddresses.add(previous1);
+        inputPreviousAddresses.add(previous2);
+
         List<String> inputPhones = new ArrayList<>();
         inputPhones.add("123456");
         inputPhones.add("456789");
@@ -141,27 +179,41 @@ public final class Employee {
         inputMetadata.put("hobby", "Watching Movies");
 
         Employee employee = new Employee(
-                "John", 23, inputAddress, inputPhones, inputMetadata
+                "John", 23, inputAddress, inputPreviousAddresses, inputPhones, inputMetadata
         );
 
         System.out.println("Initial employee: " + employee);
 
         // INTERVIEW TEST 1: mutate constructor inputs after construction.
         inputAddress.setCity("Changed City");
+        inputPreviousAddresses.add(new Address("New Street", "Chennai"));
+        previous1.setCity("Changed Pune");
         inputPhones.add("999999");
         inputMetadata.put("skill", "Java");
 
-        // Employee must remain unchanged because constructor made copies.
+        // Employee must remain unchanged because constructor made deep copies.
         System.out.println("After changing constructor inputs: " + employee);
 
-        // INTERVIEW TEST 2: mutate an object returned by a getter.
+        // INTERVIEW TEST 2: mutate an Address inside the getter's returned list.
+        List<Address> returnedPreviousAddresses = employee.getPreviousAddresses();
+        returnedPreviousAddresses.get(0).setCity("Hacked City");
+        System.out.println("After changing nested Address from getter: " + employee);
+
+        // The returned list itself is also unmodifiable.
+        try {
+            returnedPreviousAddresses.add(new Address("Another Street", "Jaipur"));
+        } catch (UnsupportedOperationException expected) {
+            System.out.println("Previous-address list is unmodifiable");
+        }
+
+        // INTERVIEW TEST 3: mutate an object returned by a getter.
         Address addressCopy = employee.getAddress();
         addressCopy.setStreet("Hacked Street");
 
         // Employee must remain unchanged because getter returned a copy.
         System.out.println("After changing getter Address: " + employee);
 
-        // INTERVIEW TEST 3: try to mutate returned collections.
+        // INTERVIEW TEST 4: try to mutate returned collections.
         try {
             employee.getPhoneNumbers().add("111111");
         } catch (UnsupportedOperationException expected) {
@@ -246,10 +298,10 @@ public final class Employee {
  *
  * Q12. How would you make this class support a mutable nested object such
  *     as List<Address>?
- * A. Copy the list AND copy every Address on input. On output, either return
- *    an unmodifiable list of fresh Address copies or expose immutable
- *    Address values. Copying only the list is not enough because callers
- *    could still mutate an Address element.
+ * A. This class demonstrates it with previousAddresses. On input, create a
+ *    new list and a new Address for every element. On output, create fresh
+ *    Address copies again and return an unmodifiable list. Copying only the
+ *    list is not enough because callers could still mutate an Address element.
  *
  * Q13. Why are immutable objects useful?
  * A. They are easier to reason about, safe to share, reduce accidental
