@@ -74,9 +74,9 @@ public final class Employee {
          * element/key/value is a String (String is immutable). If the list
          * contained mutable objects, each element would also need copying.
          */
-        this.phoneNumbers = Collections.unmodifiableList(
-                new ArrayList<>(phoneNumbers)
-        );
+        // List.copyOf (Java 10+) creates a separate, unmodifiable snapshot.
+        // It rejects null elements and is safe here because String is immutable.
+        this.phoneNumbers = List.copyOf(phoneNumbers);
         this.metadata = Collections.unmodifiableMap(
                 new HashMap<>(metadata)
         );
@@ -202,9 +202,10 @@ public final class Employee {
  *    copy too. "Deep copy" must account for the whole reachable object graph.
  *
  * Q4. Why not just use Collections.unmodifiableList(originalList)?
- * A. That creates an unmodifiable VIEW, not a separate copy. The caller
- *    could still mutate originalList and the view would reflect the change.
- *    Copy first, then wrap the copy: unmodifiableList(new ArrayList<>(input)).
+ * A. List.copyOf(input) is a concise alternative (Java 10+). It creates an
+ *    unmodifiable snapshot, so later changes to input are not reflected.
+ *    It also rejects null elements. It is shallow: mutable elements would
+ *    still need defensive copies.
  *
  * Q5. Why not return new ArrayList<>(phoneNumbers) from the getter?
  * A. That is also safe: it returns a separate mutable copy, so mutations do
@@ -240,9 +241,9 @@ public final class Employee {
  * Q11. What is the difference between an unmodifiable collection and an
  *     immutable collection?
  * A. An unmodifiable collection rejects mutation through that reference.
- *    It may still reflect changes made through another reference if it is
- *    only a view. A defensive copy wrapped as unmodifiable avoids that
- *    external aliasing problem. Its elements must also be immutable or
+ *    Some unmodifiable wrappers are only views and may reflect changes made
+ *    through another reference. List.copyOf creates an unmodifiable snapshot
+ *    instead. But it is still shallow: elements must also be immutable or
  *    defensively copied for deep immutability.
  *
  * Q12. How would you make this class support a mutable nested object such
