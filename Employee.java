@@ -1,7 +1,6 @@
 package com.ImmutableExample;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -67,8 +66,9 @@ public final class Employee {
          * Copy the containers so later changes to the caller's original
          * List/Map do not affect this Employee.
          *
-         * Wrap the copies as unmodifiable so even internal code cannot
-         * accidentally mutate them through these references.
+         * List.copyOf and Map.copyOf create separate, unmodifiable snapshots.
+         * This prevents caller changes to the original containers and blocks
+         * mutation through the references returned by the getters.
          *
          * This is a sufficient deep copy for this example because every
          * element/key/value is a String (String is immutable). If the list
@@ -77,9 +77,7 @@ public final class Employee {
         // List.copyOf (Java 10+) creates a separate, unmodifiable snapshot.
         // It rejects null elements and is safe here because String is immutable.
         this.phoneNumbers = List.copyOf(phoneNumbers);
-        this.metadata = Collections.unmodifiableMap(
-                new HashMap<>(metadata)
-        );
+        this.metadata = Map.copyOf(metadata);
     }
 
     // Safe: String is immutable.
